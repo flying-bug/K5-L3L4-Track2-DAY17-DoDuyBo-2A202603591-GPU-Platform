@@ -1,0 +1,23 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: day16-llm-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: day16-llm-worker
+  template:
+    metadata:
+      labels:
+        app: day16-llm-worker
+    spec:
+      containers:
+        - name: worker
+          image: day16-llm-worker:v1
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+            requests:
+              cpu: "2"
+              memory: "8Gi"

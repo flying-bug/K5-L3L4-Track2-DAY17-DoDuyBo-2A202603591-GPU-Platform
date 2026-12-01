@@ -1,0 +1,47 @@
+app:
+  name: "Day 16 Cloud Chatbot (FastAPI + LLM)"
+  one_line: "Course Q&A chatbot serving students with tool-augmented LLM responses"
+load:
+  peak_rps: 20
+  peak_to_avg: 4
+  slo_p95_ms: 1200
+  assumption_why: "Classroom burst of ~200 active students sending 1 request every 10s during live lab sessions"
+tiers:
+  - name: "api-gateway"
+    kind: "Deployment"
+    bound: "io"
+    load_share: 1.0
+    per_replica_rps: 20
+    target_util: 0.5
+    replicas_peak: 2
+    replicas_min: 1
+    latency_s: 0.05
+    in_flight: 1.0
+    cold_start_s: 0.25
+    scale_signal: "concurrency"
+    gpu: {type: none, per_replica: 0, sharing: none}
+  - name: "llm-worker"
+    kind: "InferenceService"
+    bound: "gpu"
+    load_share: 1.0
+    per_replica_rps: 10
+    target_util: 0.7
+    replicas_peak: 3
+    replicas_min: 1
+    latency_s: 0.8
+    in_flight: 16.0
+    cold_start_s: 0.25
+    scale_signal: "queue_depth"
+    gpu: {type: "T4", per_replica: 1, sharing: dedicated}
+evidence:
+  from_s1: {X_gpu_img_s: 12517.96, T_cold_s: 0.25}
+  from_s2: {queue_policy_p95_wait_s: 1, cpu_policy_p95_wait_s: 169}
+cost:
+  gpu_hour_usd: 0.526
+  gpu_hours_per_day_min: 24
+  gpu_hours_per_day_peak: 72
+  usd_per_1k_requests: 0.02
+failure_modes:
+  - {what: "Burst traffic spikes queue depth", detect: "p95 wait > 1s or queue_depth > 10", respond: "KEDA scales llm-worker from 1 to 3 replicas using queue_depth"}
+  - {what: "LLM provider / secret fetch failure", detect: "502 responses or readiness probe /healthz failing", respond: "Circuit breaker + fallback message; verify Secrets Manager IAM role"}
+  - {what: "GPU OOM on large batch/context", detect: "CUDA OOM in pod logs or container restart", respond: "Cap max_tokens and batch size; evict and reschedule pod"}
