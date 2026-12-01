@@ -1,0 +1,11 @@
+{
+  "source": "bench_train-b128.json",
+  "gpu": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+  "valid": true,
+  "X_gpu_img_s": 12517.963277297416,
+  "batch": 256,
+  "p50_ms": 15.789000000040687,
+  "p95_ms": 16.68599999993603,
+  "T_cold_s": 0.25234359999967637,
+  "time": 1796138869.0238054
+}
