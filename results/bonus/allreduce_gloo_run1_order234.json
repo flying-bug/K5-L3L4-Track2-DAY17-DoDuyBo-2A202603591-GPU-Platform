@@ -1,0 +1,72 @@
+{
+  "time": 1796141208.5189257,
+  "torch": "2.11.0+cu128",
+  "cpu_count": 16,
+  "reps": 10,
+  "B_fitted_on_N2_MB_s": 202.2,
+  "rows": [
+    {
+      "N": 2,
+      "S_MB": 4,
+      "measured_s": 0.01913,
+      "ring_pred_s": 0.01978,
+      "measured_over_pred": 0.97
+    },
+    {
+      "N": 2,
+      "S_MB": 16,
+      "measured_s": 0.07913,
+      "ring_pred_s": 0.07913,
+      "measured_over_pred": 1.0
+    },
+    {
+      "N": 2,
+      "S_MB": 64,
+      "measured_s": 0.40167,
+      "ring_pred_s": 0.3165,
+      "measured_over_pred": 1.27
+    },
+    {
+      "N": 3,
+      "S_MB": 4,
+      "measured_s": 0.00613,
+      "ring_pred_s": 0.02638,
+      "measured_over_pred": 0.23
+    },
+    {
+      "N": 3,
+      "S_MB": 16,
+      "measured_s": 0.02971,
+      "ring_pred_s": 0.1055,
+      "measured_over_pred": 0.28
+    },
+    {
+      "N": 3,
+      "S_MB": 64,
+      "measured_s": 0.1671,
+      "ring_pred_s": 0.422,
+      "measured_over_pred": 0.4
+    },
+    {
+      "N": 4,
+      "S_MB": 4,
+      "measured_s": 0.00806,
+      "ring_pred_s": 0.02967,
+      "measured_over_pred": 0.27
+    },
+    {
+      "N": 4,
+      "S_MB": 16,
+      "measured_s": 0.04977,
+      "ring_pred_s": 0.11869,
+      "measured_over_pred": 0.42
+    },
+    {
+      "N": 4,
+      "S_MB": 64,
+      "measured_s": 0.19348,
+      "ring_pred_s": 0.47475,
+      "measured_over_pred": 0.41
+    }
+  ]
+}
