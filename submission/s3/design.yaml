@@ -43,5 +43,5 @@ cost:
   usd_per_1k_requests: 0.034
 failure_modes:
   - {what: "Burst traffic spikes queue depth", detect: "p95 wait > 1s or queue_depth > 10", respond: "KEDA scales llm-worker from 1 to 3 replicas using queue_depth"}
-  - {what: "LLM cold start (45s) during scale-out", detect: "readinessProbe /health failing while loading 6GB weights", respond: "Keep 1 warm replica + buffer λ·T_cold = 900 requests in queue"}
+  - {what: "LLM cold start (45s) during scale-out", detect: "readinessProbe /health failing while loading 6GB weights", respond: "Pre-warm replicas on schedule before lab hours and keep headroom so requests do not wait 45s and violate SLO"}
   - {what: "GPU OOM on long context or KV cache exhaustion", detect: "CUDA OOM in vLLM logs or pod restart", respond: "Cap max_model_len=2048 and gpu_memory_utilization=0.85"}
