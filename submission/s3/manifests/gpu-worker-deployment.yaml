@@ -14,7 +14,19 @@ spec:
     spec:
       containers:
         - name: worker
-          image: day16-llm-worker:v1
+          image: vllm/vllm-openai:latest
+          args:
+            - --model=Qwen/Qwen2.5-3B-Instruct
+            - --max-model-len=2048
+            - --gpu-memory-utilization=0.85
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 5
           resources:
             limits:
               nvidia.com/gpu: 1

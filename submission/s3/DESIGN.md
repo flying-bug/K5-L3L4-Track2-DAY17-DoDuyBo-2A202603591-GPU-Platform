@@ -1,11 +1,39 @@
-# Section 3 · Architecture Design: Day 16 Cloud Chatbot
+# Section 3 · Architecture Design: Day 16 Cloud Chatbot (Self-hosted vLLM)
 
-## 1. Overview
-The Day 16 Chatbot is split into two tiers:
-1. **`api-gateway` (I/O-bound):** FastAPI service handling `/healthz`, `/version`, `/chat`, and request validation. Uses async I/O (validated in S2 where async/threads achieved ~7.4–8.0x speed-up on `w3`).
-2. **`llm-worker` (GPU-bound):** Dedicated inference tier running quantized/batched model inference on T4 GPUs.
+## 1. Sơ đồ kiến trúc
+```mermaid
+flowchart LR
+  U["Students (20 req/s peak)"] --> API["api-gateway (FastAPI, Deployment, I/O-bound)"]
+  API --> Q["Request Queue (buffer λ·T_cold = 900 reqs)"]
+  Q --> W["llm-worker (vLLM Qwen2.5-3B-Instruct, Deployment, T4 GPU)"]
+  KEDA["KEDA (queue_depth)"] -. scales 1..3 .-> W
+```
 
-## 2. Capacity & Scaling Rationale
-- **Peak load:** `20` req/s (`peak_to_avg = 4`), `SLO p95 = 1200 ms`.
-- **Queue-based autoscaling:** Based on S2 findings, CPU-based scaling lags during bursts (`p95 wait = 169 s`), whereas queue-depth scaling keeps `p95 wait = 1 s`. Therefore `llm-worker` scales on `queue_depth` from `1` to `3` replicas (`ceil(20 / (10 * 0.7)) = 3`).
-- **Cold start:** Keeping 1 warm replica avoids cold-start spikes (`T_cold_s = 0.25 s` in S1).
+## 2. Lý do chọn Self-host vLLM & Tính toán VRAM
+Thay vì gọi API ngoài, hệ thống tự host **`Qwen2.5-3B-Instruct` (FP16)** bằng **vLLM** trên GPU **NVIDIA T4 (16 GB VRAM)**:
+- **VRAM = Weights + KV Cache + Overhead:**
+  - Model weights (3B × 2 bytes FP16): **`6.0 GB`**
+  - KV Cache (16 concurrent requests × 2048 tokens): **`~4.0 GB`**
+  - CUDA context & PyTorch/vLLM activations: **`~2.0 GB`**
+  - **Tổng:** **`~12.0 GB ≤ 16 GB`** (vừa khít 1 GPU T4).
+
+## 3. Chọn GPU, Chia sẻ & Quota
+- **GPU & Sharing:** `T4`, `1 GPU/replica`, **`dedicated`** (không dùng MPS/MIG vì KV cache của LLM cần băng thông bộ nhớ và VRAM ổn định, tránh nhiễu láng giềng).
+- **Quota:** Tối thiểu `3` GPU T4 trong namespace (`replicas_peak = 3`).
+
+## 4. Nút thắt, Cold Start & Autoscaling (dẫn số S1/S2)
+- **Nút thắt:** Tầng `api-gateway` là I/O-bound (S2 cho thấy `async`/`threads` đạt `7.38x–7.99x` trên `w3`), không phải nút thắt. Nút thắt nằm ở `llm-worker` (GPU-bound).
+- **Autoscaling:** S2 chứng minh **Policy CPU** bị trễ nặng khi có burst (`p95 wait = 169 s`), trong khi **Policy Queue** giữ `p95 wait = 1 s`. Do đó `llm-worker` scale theo `queue_depth`.
+- **Cold start & Headroom:** Khác với ResNet-18 ở S1 (`T_cold_s = 0.25 s`), LLM phải nạp ~6 GB weights vào VRAM nên **`cold_start_s = 45 s`**. Khi scale-out ở peak (`λ = 20 req/s`), hàng đợi cần chịu được headroom **`λ · T_cold = 20 × 45 = 900` requests** (giữ 1 replica luôn warm để tránh mất kết nối).
+
+## 5. Failure Modes
+1. **Burst traffic làm tăng queue depth:** Phát hiện qua `p95 wait > 1s` hoặc `queue_depth > 10` → KEDA scale `llm-worker` từ `1 → 3` replicas.
+2. **Cold start 45s khi scale-out:** `readinessProbe` (`/health`) chặn traffic cho đến khi load xong weights; giữ 1 replica warm + queue buffer `900` requests.
+3. **GPU OOM do context dài / tràn KV cache:** Phát hiện qua `CUDA OOM` trong log → giới hạn `max_model_len=2048` và `gpu_memory_utilization=0.85`.
+
+## 6. Chi phí & Phương án rẻ hơn
+- **Chi phí thực tế:** Peak chỉ diễn ra **2 giờ/ngày** (giờ lab), 22 giờ còn lại chạy 1 replica:
+  - `gpu_hours_per_day_min = 24` (1 × 24h)
+  - `gpu_hours_per_day_peak = 28` (1 × 22h + 3 × 2h)
+  - Với `$0.526/h` (`g4dn.xlarge`), chi phí ngày peak là `28 × 0.526 = $14.73/ngày` (~`432,000` req/ngày với `peak_to_avg = 4`) → **`$0.034 / 1k requests`**.
+- **Phương án rẻ hơn:** Dùng lượng tử hóa **4-bit AWQ** (~2 GB weights) kết hợp **time-slicing** hoặc chuyển sang gọi **API ngoài** (như bản gốc Day 16) để bỏ hoàn toàn chi phí GPU idle 22h/ngày.
